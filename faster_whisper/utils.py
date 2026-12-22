@@ -1,3 +1,4 @@
+import inspect
 import logging
 import os
 import re
@@ -97,16 +98,20 @@ def download_model(
         "vocabulary.*",
     ]
 
+    supported_params = inspect.signature(huggingface_hub.snapshot_download).parameters
+
     kwargs = {
         "local_files_only": local_files_only,
         "allow_patterns": allow_patterns,
-        "tqdm_class": disabled_tqdm,
         "revision": revision,
     }
+    if "tqdm_class" in supported_params:
+        kwargs["tqdm_class"] = disabled_tqdm
 
     if output_dir is not None:
         kwargs["local_dir"] = output_dir
-        kwargs["local_dir_use_symlinks"] = False
+        if "local_dir_use_symlinks" in supported_params:
+            kwargs["local_dir_use_symlinks"] = False
 
     if cache_dir is not None:
         kwargs["cache_dir"] = cache_dir
