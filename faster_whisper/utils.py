@@ -1,3 +1,4 @@
+import inspect
 import logging
 import os
 import re
@@ -5,7 +6,6 @@ import re
 from typing import List, Optional, Union
 
 import huggingface_hub
-import requests
 
 from tqdm.auto import tqdm
 
@@ -35,6 +35,35 @@ _MODELS = {
 def available_models() -> List[str]:
     """Returns the names of available models."""
     return list(_MODELS.keys())
+
+
+def _get_download_errors():
+    """Returns the exception types raised when a model download fails.
+
+    requests is not a direct dependency of this package: it used to be pulled
+    in transitively by huggingface_hub, but huggingface_hub>=1.0 no longer
+    depends on it. It is therefore only handled when it is available so that
+    importing this module never requires it.
+    """
+    errors = [huggingface_hub.utils.HfHubHTTPError]
+
+    try:
+        import requests
+    except ImportError:
+        pass
+    else:
+        errors.append(requests.exceptions.ConnectionError)
+
+    return tuple(errors)
+
+
+def _supports_local_dir_use_symlinks() -> bool:
+    """Checks if snapshot_download still accepts "local_dir_use_symlinks".
+
+    The parameter was deprecated and removed in huggingface_hub>=1.0.
+    """
+    parameters = inspect.signature(huggingface_hub.snapshot_download).parameters
+    return "local_dir_use_symlinks" in parameters
 
 
 def get_assets_path():
@@ -106,7 +135,8 @@ def download_model(
 
     if output_dir is not None:
         kwargs["local_dir"] = output_dir
-        kwargs["local_dir_use_symlinks"] = False
+        if _supports_local_dir_use_symlinks():
+            kwargs["local_dir_use_symlinks"] = False
 
     if cache_dir is not None:
         kwargs["cache_dir"] = cache_dir
@@ -116,10 +146,7 @@ def download_model(
 
     try:
         return huggingface_hub.snapshot_download(repo_id, **kwargs)
-    except (
-        huggingface_hub.utils.HfHubHTTPError,
-        requests.exceptions.ConnectionError,
-    ) as exception:
+    except _get_download_errors() as exception:
         logger = get_logger()
         logger.warning(
             "An error occured while synchronizing the model %s from the Hugging Face Hub:\n%s",
