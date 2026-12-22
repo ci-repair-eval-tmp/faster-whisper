@@ -80,6 +80,8 @@ def get_speech_timestamps(
     min_silence_samples_at_max_speech = sampling_rate * 98 / 1000
 
     audio_length_samples = len(audio)
+    if audio_length_samples == 0:
+        return []
 
     model = get_vad_model()
 
@@ -320,9 +322,9 @@ class SileroVADModel:
             audio.ndim == 2
         ), "Input should be a 2D array with size (batch_size, num_samples)"
 
-        rhs_padding = window_size_samples - num_samples % window_size_samples
-        audio = np.pad(audio, ((0, 0), (context_size_samples, rhs_padding)))
         batch_size, num_samples = audio.shape
+        rhs_padding = (window_size_samples - num_samples) % window_size_samples
+        audio = np.pad(audio, ((0, 0), (context_size_samples, rhs_padding)))
 
         encoder_batch_size = 2000
         batch_samples = encoder_batch_size // batch_size * window_size_samples
