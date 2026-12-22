@@ -2,10 +2,10 @@ import logging
 import os
 import re
 
+from inspect import signature
 from typing import List, Optional, Union
 
 import huggingface_hub
-import requests
 
 from tqdm.auto import tqdm
 
@@ -97,16 +97,20 @@ def download_model(
         "vocabulary.*",
     ]
 
+    download_parameters = signature(huggingface_hub.snapshot_download).parameters
+
     kwargs = {
         "local_files_only": local_files_only,
         "allow_patterns": allow_patterns,
-        "tqdm_class": disabled_tqdm,
         "revision": revision,
     }
+    if "tqdm_class" in download_parameters:
+        kwargs["tqdm_class"] = disabled_tqdm
 
     if output_dir is not None:
         kwargs["local_dir"] = output_dir
-        kwargs["local_dir_use_symlinks"] = False
+        if "local_dir_use_symlinks" in download_parameters:
+            kwargs["local_dir_use_symlinks"] = False
 
     if cache_dir is not None:
         kwargs["cache_dir"] = cache_dir
@@ -116,10 +120,9 @@ def download_model(
 
     try:
         return huggingface_hub.snapshot_download(repo_id, **kwargs)
-    except (
-        huggingface_hub.utils.HfHubHTTPError,
-        requests.exceptions.ConnectionError,
-    ) as exception:
+    except Exception as exception:
+        # The HTTP client changed across huggingface_hub versions, so retry from
+        # the local cache on any download error and let unrecoverable errors surface.
         logger = get_logger()
         logger.warning(
             "An error occured while synchronizing the model %s from the Hugging Face Hub:\n%s",
