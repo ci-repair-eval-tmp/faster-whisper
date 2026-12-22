@@ -8,7 +8,16 @@ import zlib
 from dataclasses import asdict, dataclass
 from inspect import signature
 from math import ceil
-from typing import AsyncGenerator, BinaryIO, Iterable, List, Optional, Tuple, Union
+from typing import (
+    AsyncGenerator,
+    AsyncIterable,
+    BinaryIO,
+    Iterable,
+    List,
+    Optional,
+    Tuple,
+    Union,
+)
 from warnings import warn
 
 import ctranslate2
@@ -1065,7 +1074,9 @@ class AsyncBatchedInferencePipeline:
             options,
             log_progress,
         )
-        segments = restore_speech_timestamps(segments, clip_timestamps, sampling_rate)
+        segments = restore_speech_timestamps_async(
+            segments, clip_timestamps, sampling_rate
+        )
 
         return segments, info
 
@@ -1122,6 +1133,7 @@ class AsyncBatchedInferencePipeline:
         finally:
             pbar.close()
             self.last_speech_timestamp = 0.0
+
 
 class WhisperModel:
     def __init__(
@@ -2347,6 +2359,28 @@ class WhisperModel:
         return language, language_probability, all_language_probs
 
 
+def _restore_speech_timestamp(segment: Segment, ts_map: SpeechTimestampsMap) -> Segment:
+    if segment.words:
+        words = []
+        for word in segment.words:
+            # Ensure the word start and end times are resolved to the same chunk.
+            middle = (word.start + word.end) / 2
+            chunk_index = ts_map.get_chunk_index(middle)
+            word.start = ts_map.get_original_time(word.start, chunk_index)
+            word.end = ts_map.get_original_time(word.end, chunk_index)
+            words.append(word)
+
+        segment.start = words[0].start
+        segment.end = words[-1].end
+        segment.words = words
+
+    else:
+        segment.start = ts_map.get_original_time(segment.start)
+        segment.end = ts_map.get_original_time(segment.end, is_end=True)
+
+    return segment
+
+
 def restore_speech_timestamps(
     segments: Iterable[Segment],
     speech_chunks: List[dict],
@@ -2355,25 +2389,18 @@ def restore_speech_timestamps(
     ts_map = SpeechTimestampsMap(speech_chunks, sampling_rate)
 
     for segment in segments:
-        if segment.words:
-            words = []
-            for word in segment.words:
-                # Ensure the word start and end times are resolved to the same chunk.
-                middle = (word.start + word.end) / 2
-                chunk_index = ts_map.get_chunk_index(middle)
-                word.start = ts_map.get_original_time(word.start, chunk_index)
-                word.end = ts_map.get_original_time(word.end, chunk_index)
-                words.append(word)
+        yield _restore_speech_timestamp(segment, ts_map)
 
-            segment.start = words[0].start
-            segment.end = words[-1].end
-            segment.words = words
 
-        else:
-            segment.start = ts_map.get_original_time(segment.start)
-            segment.end = ts_map.get_original_time(segment.end, is_end=True)
+async def restore_speech_timestamps_async(
+    segments: AsyncIterable[Segment],
+    speech_chunks: List[dict],
+    sampling_rate: int,
+) -> AsyncGenerator[Segment, None]:
+    ts_map = SpeechTimestampsMap(speech_chunks, sampling_rate)
 
-        yield segment
+    async for segment in segments:
+        yield _restore_speech_timestamp(segment, ts_map)
 
 
 def get_ctranslate2_storage(segment: np.ndarray) -> ctranslate2.StorageView:
