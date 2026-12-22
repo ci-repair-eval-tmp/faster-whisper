@@ -242,7 +242,7 @@ class BatchedInferencePipeline:
         for result in results:
             # return scores
             seq_len = len(result.sequences_ids[0])
-            cum_logprob = result.scores[0] * (seq_len**options.length_penalty)
+            cum_logprob = result.scores[0] * (seq_len ** options.length_penalty)
 
             output.append(
                 dict(
@@ -443,7 +443,7 @@ class BatchedInferencePipeline:
                 )
 
         duration_after_vad = (
-            sum((segment["end"] - segment["start"]) for segment in clip_timestamps)
+            sum(segment["end"] - segment["start"] for segment in clip_timestamps)
             / sampling_rate
         )
 
@@ -473,7 +473,9 @@ class BatchedInferencePipeline:
                     features=np.concatenate(
                         features
                         + [
-                            np.full((self.model.model.n_mels, 1), -1.5, dtype="float32")
+                            np.full(
+                                (self.model.model.n_mels, 1), -1.5, dtype="float32"
+                            ),
                         ],
                         axis=1,
                     ),  # add a dummy feature to account for empty audio
@@ -1122,6 +1124,7 @@ class AsyncBatchedInferencePipeline:
         finally:
             pbar.close()
             self.last_speech_timestamp = 0.0
+
 
 class WhisperModel:
     def __init__(
@@ -2155,13 +2158,15 @@ class WhisperModel:
                 if len(words) > 0:
                     # ensure the first and second word after a pause is not longer than
                     # twice the median word duration.
-                    if words[0][
-                        "end"
-                    ] - last_speech_timestamp > median_duration * 4 and (
-                        words[0]["end"] - words[0]["start"] > max_duration
-                        or (
-                            len(words) > 1
-                            and words[1]["end"] - words[0]["start"] > max_duration * 2
+                    if (
+                        words[0]["end"] - last_speech_timestamp > median_duration * 4
+                        and (
+                            words[0]["end"] - words[0]["start"] > max_duration
+                            or (
+                                len(words) > 1
+                                and words[1]["end"] - words[0]["start"]
+                                > max_duration * 2
+                            )
                         )
                     ):
                         if (

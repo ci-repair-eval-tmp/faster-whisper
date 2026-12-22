@@ -5,9 +5,34 @@ import re
 from typing import List, Optional, Union
 
 import huggingface_hub
-import requests
-
 from tqdm.auto import tqdm
+
+try:
+    import requests
+except ModuleNotFoundError:
+    import urllib.request
+
+    class _Response:
+        def __init__(self, response):
+            self._response = response
+            self.headers = response.headers
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, chunk_size=1024):
+            while True:
+                chunk = self._response.read(chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+
+    class _Requests:
+        @staticmethod
+        def get(url, stream=True):
+            return _Response(urllib.request.urlopen(url))
+
+    requests = _Requests()
 
 _MODELS = {
     "tiny.en": "Systran/faster-whisper-tiny.en",
