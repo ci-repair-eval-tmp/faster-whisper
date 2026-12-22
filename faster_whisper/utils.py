@@ -1,3 +1,4 @@
+import inspect
 import logging
 import os
 import re
@@ -106,7 +107,12 @@ def download_model(
 
     if output_dir is not None:
         kwargs["local_dir"] = output_dir
-        kwargs["local_dir_use_symlinks"] = False
+        # local_dir_use_symlinks was removed in huggingface_hub 1.x.
+        download_parameters = inspect.signature(
+            huggingface_hub.snapshot_download
+        ).parameters
+        if "local_dir_use_symlinks" in download_parameters:
+            kwargs["local_dir_use_symlinks"] = False
 
     if cache_dir is not None:
         kwargs["cache_dir"] = cache_dir
