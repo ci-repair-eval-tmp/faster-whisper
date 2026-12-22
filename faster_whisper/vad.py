@@ -320,9 +320,12 @@ class SileroVADModel:
             audio.ndim == 2
         ), "Input should be a 2D array with size (batch_size, num_samples)"
 
+        batch_size, num_samples = audio.shape
         rhs_padding = window_size_samples - num_samples % window_size_samples
         audio = np.pad(audio, ((0, 0), (context_size_samples, rhs_padding)))
-        batch_size, num_samples = audio.shape
+        # The padding above guarantees at least one full window, even for empty
+        # audio, so iterate over every window start of the padded audio.
+        padded_samples = audio.shape[1] - context_size_samples
 
         encoder_batch_size = 2000
         batch_samples = encoder_batch_size // batch_size * window_size_samples
@@ -331,7 +334,7 @@ class SileroVADModel:
         c = np.zeros((1, batch_size, 128), dtype=np.float32)
 
         outputs = []
-        for i in range(0, num_samples, batch_samples):
+        for i in range(0, padded_samples, batch_samples):
             batch = audio[:, i : i + batch_samples + context_size_samples]
             shape = (batch_size, batch.shape[1] // window_size_samples, input_size)
             strides = (
