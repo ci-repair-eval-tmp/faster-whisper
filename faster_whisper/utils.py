@@ -5,7 +5,6 @@ import re
 from typing import List, Optional, Union
 
 import huggingface_hub
-import requests
 
 from tqdm.auto import tqdm
 
@@ -116,10 +115,7 @@ def download_model(
 
     try:
         return huggingface_hub.snapshot_download(repo_id, **kwargs)
-    except (
-        huggingface_hub.utils.HfHubHTTPError,
-        requests.exceptions.ConnectionError,
-    ) as exception:
+    except (huggingface_hub.utils.HfHubHTTPError, OSError) as exception:
         logger = get_logger()
         logger.warning(
             "An error occured while synchronizing the model %s from the Hugging Face Hub:\n%s",
