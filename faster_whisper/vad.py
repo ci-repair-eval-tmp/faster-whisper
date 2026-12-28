@@ -320,8 +320,11 @@ class SileroVADModel:
             audio.ndim == 2
         ), "Input should be a 2D array with size (batch_size, num_samples)"
 
+        batch_size, num_samples = audio.shape
         rhs_padding = window_size_samples - num_samples % window_size_samples
         audio = np.pad(audio, ((0, 0), (context_size_samples, rhs_padding)))
+        # Refresh num_samples from the padded audio so the final window (and audio
+        # shorter than one window, including empty audio) is still processed.
         batch_size, num_samples = audio.shape
 
         encoder_batch_size = 2000
