@@ -2,6 +2,7 @@ import logging
 import os
 import re
 
+from inspect import signature
 from typing import List, Optional, Union
 
 import huggingface_hub
@@ -106,7 +107,9 @@ def download_model(
 
     if output_dir is not None:
         kwargs["local_dir"] = output_dir
-        kwargs["local_dir_use_symlinks"] = False
+        snapshot_download_signature = signature(huggingface_hub.snapshot_download)
+        if "local_dir_use_symlinks" in snapshot_download_signature.parameters:
+            kwargs["local_dir_use_symlinks"] = False
 
     if cache_dir is not None:
         kwargs["cache_dir"] = cache_dir
