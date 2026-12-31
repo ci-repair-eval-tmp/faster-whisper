@@ -1065,7 +1065,9 @@ class AsyncBatchedInferencePipeline:
             options,
             log_progress,
         )
-        segments = restore_speech_timestamps(segments, clip_timestamps, sampling_rate)
+        segments = restore_speech_timestamps_async(
+            segments, clip_timestamps, sampling_rate
+        )
 
         return segments, info
 
@@ -1122,6 +1124,7 @@ class AsyncBatchedInferencePipeline:
         finally:
             pbar.close()
             self.last_speech_timestamp = 0.0
+
 
 class WhisperModel:
     def __init__(
@@ -2355,6 +2358,35 @@ def restore_speech_timestamps(
     ts_map = SpeechTimestampsMap(speech_chunks, sampling_rate)
 
     for segment in segments:
+        if segment.words:
+            words = []
+            for word in segment.words:
+                # Ensure the word start and end times are resolved to the same chunk.
+                middle = (word.start + word.end) / 2
+                chunk_index = ts_map.get_chunk_index(middle)
+                word.start = ts_map.get_original_time(word.start, chunk_index)
+                word.end = ts_map.get_original_time(word.end, chunk_index)
+                words.append(word)
+
+            segment.start = words[0].start
+            segment.end = words[-1].end
+            segment.words = words
+
+        else:
+            segment.start = ts_map.get_original_time(segment.start)
+            segment.end = ts_map.get_original_time(segment.end, is_end=True)
+
+        yield segment
+
+
+async def restore_speech_timestamps_async(
+    segments: AsyncGenerator[Segment, None],
+    speech_chunks: List[dict],
+    sampling_rate: int,
+) -> AsyncGenerator[Segment, None]:
+    ts_map = SpeechTimestampsMap(speech_chunks, sampling_rate)
+
+    async for segment in segments:
         if segment.words:
             words = []
             for word in segment.words:
