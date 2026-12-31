@@ -5,9 +5,18 @@ import re
 from typing import List, Optional, Union
 
 import huggingface_hub
-import requests
 
 from tqdm.auto import tqdm
+
+try:
+    from huggingface_hub.errors import HfHubHTTPError
+except ImportError:
+    from huggingface_hub.utils import HfHubHTTPError
+
+try:
+    from httpx import RequestError
+except ImportError:
+    from requests.exceptions import ConnectionError as RequestError
 
 _MODELS = {
     "tiny.en": "Systran/faster-whisper-tiny.en",
@@ -106,7 +115,6 @@ def download_model(
 
     if output_dir is not None:
         kwargs["local_dir"] = output_dir
-        kwargs["local_dir_use_symlinks"] = False
 
     if cache_dir is not None:
         kwargs["cache_dir"] = cache_dir
@@ -116,10 +124,7 @@ def download_model(
 
     try:
         return huggingface_hub.snapshot_download(repo_id, **kwargs)
-    except (
-        huggingface_hub.utils.HfHubHTTPError,
-        requests.exceptions.ConnectionError,
-    ) as exception:
+    except (HfHubHTTPError, RequestError) as exception:
         logger = get_logger()
         logger.warning(
             "An error occured while synchronizing the model %s from the Hugging Face Hub:\n%s",
